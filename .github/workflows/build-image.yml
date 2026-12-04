@@ -1,0 +1,57 @@
+name: Build Image
+
+# StackBlaze fork: builds ghcr.io/stackblaze/coroot-node-agent on every push
+# to dev / main. Nothing is deployed from here: each cluster pins an exact
+# SHA tag (platform-provisioner, coroot.yaml `nodeAgent.image`), and nodes
+# pull it through the regional registry's ghcr mirror.
+on:
+  push:
+    branches:
+      - main
+      - dev
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    # GitHub-hosted, like the stackblaze/coroot and coroot-cluster-agent
+    # builds: this is a public repo, so nothing here may run on our
+    # self-hosted runners. The build only needs GITHUB_TOKEN to push to GHCR.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=,format=short
+            type=ref,event=branch
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=1.37.0-sb-${{ github.sha }}

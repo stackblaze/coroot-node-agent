@@ -290,6 +290,9 @@ func (c *Container) Collect(ch chan<- prometheus.Metric) {
 	if s := c.cgroup.MemoryStat(); s != nil {
 		ch <- metrics.Gauge(metrics.MemoryRss, float64(s.RSS))
 		ch <- metrics.Gauge(metrics.MemoryCache, float64(s.Cache))
+		if s.WorkingSet != nil {
+			ch <- metrics.Gauge(metrics.MemoryWorkingSet, float64(*s.WorkingSet))
+		}
 		if s.Limit > 0 {
 			ch <- metrics.Gauge(metrics.MemoryLimit, float64(s.Limit))
 		}

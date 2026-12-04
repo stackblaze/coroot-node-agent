@@ -15,7 +15,9 @@ var (
 	MemoryLimit = metric("container_resources_memory_limit_bytes", "Memory limit of the container")
 	MemoryRss   = metric("container_resources_memory_rss_bytes", "Amount of physical memory used by the container (doesn't include page cache)")
 	MemoryCache = metric("container_resources_memory_cache_bytes", "Amount of page cache memory allocated by the container")
-	OOMKills    = metric("container_oom_kills_total", "Total number of times the container was terminated by the OOM killer")
+	// StackBlaze fork: the kubelet's working set (usage minus inactive page cache).
+	MemoryWorkingSet = metric("container_resources_memory_working_set_bytes", "Memory usage of the container minus inactive page cache, as the kubelet's working set")
+	OOMKills         = metric("container_oom_kills_total", "Total number of times the container was terminated by the OOM killer")
 
 	PsiCPU    = metric("container_resources_cpu_pressure_waiting_seconds_total", "Total time in seconds tha the container were delayed due to CPU pressure", "kind")
 	PsiMemory = metric("container_resources_memory_pressure_waiting_seconds_total", "Total time in seconds that the container were delayed due to memory pressure", "kind")

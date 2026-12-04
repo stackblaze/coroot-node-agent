@@ -12,6 +12,19 @@ type MemoryStat struct {
 	RSS   uint64
 	Cache uint64
 	Limit uint64
+	// WorkingSet is what the kubelet and cAdvisor call the container's
+	// working set: total usage minus inactive page cache. Nil when the
+	// usage file can't be read.
+	WorkingSet *uint64
+}
+
+// workingSet follows cAdvisor: usage minus inactive_file, never below zero.
+func workingSet(usage, inactiveFile uint64) *uint64 {
+	ws := uint64(0)
+	if usage > inactiveFile {
+		ws = usage - inactiveFile
+	}
+	return &ws
 }
 
 func (cg *Cgroup) MemoryStat() *MemoryStat {
@@ -47,11 +60,15 @@ func (cg *Cgroup) memoryStatV1() (*MemoryStat, error) {
 	//	(Note: file and shmem may be shared among other cgroups. In that case,
 	//	 mapped_file is accounted only when the memory cgroup is owner of page
 	//	 cache.)
-	return &MemoryStat{
+	st := &MemoryStat{
 		RSS:   vars["total_rss"] + vars["total_mapped_file"],
 		Cache: vars["total_cache"],
 		Limit: limit,
-	}, nil
+	}
+	if usage, err := common.ReadUintFromFile(path.Join(cgRoot, "memory", cg.subsystems["memory"], "memory.usage_in_bytes")); err == nil {
+		st.WorkingSet = workingSet(usage, vars["total_inactive_file"])
+	}
+	return st, nil
 }
 
 func (cg *Cgroup) memoryStatV2() (*MemoryStat, error) {
@@ -63,9 +80,13 @@ func (cg *Cgroup) memoryStatV2() (*MemoryStat, error) {
 		return nil, err
 	}
 	limit, _ := common.ReadUintFromFile(path.Join(cg2Root, cg.subsystems[""], "memory.max"))
-	return &MemoryStat{
+	st := &MemoryStat{
 		RSS:   vars["anon"] + vars["file_mapped"],
 		Cache: vars["file"],
 		Limit: limit,
-	}, nil
+	}
+	if current, err := common.ReadUintFromFile(path.Join(cg2Root, cg.subsystems[""], "memory.current")); err == nil {
+		st.WorkingSet = workingSet(current, vars["inactive_file"])
+	}
+	return st, nil
 }
